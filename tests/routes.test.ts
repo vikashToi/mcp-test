@@ -1,12 +1,37 @@
 import { describe, expect, it } from 'vitest';
 import type { Request, Response, NextFunction } from 'express';
 import { createAutomationRouter } from '../src/routes/automation-routes.js';
-import { RuleBasedIntentParser } from '../src/parser/intent-parser.js';
 import { IntentExecutor } from '../src/services/intent-executor.js';
+import { createApp } from '../src/app.js';
 
 class FakeGitHubService {
   async execute(intent: { type: string }): Promise<Record<string, unknown>> {
     return { action: intent.type, ok: true };
+  }
+
+  async deleteIssue(issueNumber: number): Promise<Record<string, unknown>> {
+    return {
+      action: 'delete_issue',
+      issueNumber,
+      state: 'closed'
+    };
+  }
+}
+
+class FakeIntentResolver {
+  async resolve(text: string): Promise<Record<string, unknown>> {
+    if (text.toLowerCase().includes('delete')) {
+      return { type: 'delete_issue', issueNumber: 42 };
+    }
+    if (text.toLowerCase().includes('branch')) {
+      return { type: 'create_branch', branch: 'feature/login-fix', from: 'main' };
+    }
+
+    return {
+      type: 'assign_issue',
+      issueNumber: 42,
+      assignee: 'vikash'
+    };
   }
 }
 
@@ -14,7 +39,7 @@ type RouteHandler = (req: Request, res: Response, next: NextFunction) => unknown
 
 const getRouteHandler = (path: string, method: string): RouteHandler => {
   const router = createAutomationRouter({
-    parser: new RuleBasedIntentParser(),
+    resolver: new FakeIntentResolver(),
     executor: new IntentExecutor(new FakeGitHubService())
   });
 
@@ -55,8 +80,38 @@ const createMockResponse = () => {
 };
 
 describe('automation routes', () => {
-  it('parses valid text', async () => {
-    const handler = getRouteHandler('/parse', 'post');
+  it('returns health status', async () => {
+    const app = createApp({
+      PORT: 3000,
+      GITHUB_TOKEN: 'test-token',
+      GITHUB_OWNER: 'owner',
+      GITHUB_REPO: 'repo',
+      OPENAI_API_KEY: 'test-openai-key',
+      OPENAI_MODEL: 'gpt-4o-mini'
+    });
+
+    const routeLayer = app.router.stack.find(
+      (layer: { route?: { path?: string } }) => layer.route?.path === '/health'
+    );
+
+    if (!routeLayer) {
+      throw new Error('Health route not found');
+    }
+
+    const handler = routeLayer.route.stack[0].handle as RouteHandler;
+    const req = {} as Request;
+    const { res, payload } = createMockResponse();
+
+    await handler(req, res, (error?: unknown) => {
+      throw error;
+    });
+
+    expect(payload.statusCode).toBe(200);
+    expect(payload.body).toEqual({ success: true, status: 'ok' });
+  });
+
+  it('executes action resolved by OpenAI resolver', async () => {
+    const handler = getRouteHandler('/automate', 'post');
     const req = { body: { text: 'Assign issue 42 to vikash' } } as Request;
     const { res, payload } = createMockResponse();
 
@@ -67,16 +122,68 @@ describe('automation routes', () => {
     expect(payload.statusCode).toBe(200);
     expect(payload.body).toEqual({
       success: true,
-      intent: {
+      action: {
         type: 'assign_issue',
         issueNumber: 42,
         assignee: 'vikash'
+      },
+      result: {
+        action: 'assign_issue',
+        ok: true
       }
     });
   });
 
-  it('bubbles validation errors for invalid parse payload', async () => {
-    const handler = getRouteHandler('/parse', 'post');
+  it('routes delete action to deleteIssue', async () => {
+    const handler = getRouteHandler('/automate', 'post');
+    const req = { body: { text: 'Delete issue 42' } } as Request;
+    const { res, payload } = createMockResponse();
+
+    await handler(req, res, (error?: unknown) => {
+      throw error;
+    });
+
+    expect(payload.statusCode).toBe(200);
+    expect(payload.body).toEqual({
+      success: true,
+      action: {
+        type: 'delete_issue',
+        issueNumber: 42
+      },
+      result: {
+        action: 'delete_issue',
+        issueNumber: 42,
+        state: 'closed'
+      }
+    });
+  });
+
+  it('routes create branch action to execute', async () => {
+    const handler = getRouteHandler('/automate', 'post');
+    const req = { body: { text: 'Create branch feature/login-fix from main' } } as Request;
+    const { res, payload } = createMockResponse();
+
+    await handler(req, res, (error?: unknown) => {
+      throw error;
+    });
+
+    expect(payload.statusCode).toBe(200);
+    expect(payload.body).toEqual({
+      success: true,
+      action: {
+        type: 'create_branch',
+        branch: 'feature/login-fix',
+        from: 'main'
+      },
+      result: {
+        action: 'create_branch',
+        ok: true
+      }
+    });
+  });
+
+  it('bubbles validation error for missing text', async () => {
+    const handler = getRouteHandler('/automate', 'post');
     const req = { body: {} } as Request;
     const { res, payload } = createMockResponse();
 
@@ -87,57 +194,5 @@ describe('automation routes', () => {
 
     expect(nextError).toBeDefined();
     expect(payload.body).toBeUndefined();
-  });
-
-  it('interprets and executes', async () => {
-    const handler = getRouteHandler('/interpret-and-execute', 'post');
-    const req = { body: { text: 'Open a PR from feature/login-fix to main' } } as Request;
-    const { res, payload } = createMockResponse();
-
-    await handler(req, res, (error?: unknown) => {
-      throw error;
-    });
-
-    expect(payload.statusCode).toBe(200);
-    expect(payload.body).toEqual({
-      success: true,
-      intent: {
-        type: 'create_pull_request',
-        head: 'feature/login-fix',
-        base: 'main',
-        title: 'Merge feature/login-fix into main'
-      },
-      result: {
-        action: 'create_pull_request',
-        ok: true
-      }
-    });
-  });
-
-  it('executes structured intent', async () => {
-    const handler = getRouteHandler('/execute', 'post');
-    const req = {
-      body: {
-        intent: {
-          type: 'comment_issue',
-          issueNumber: 18,
-          comment: 'QA has reproduced it'
-        }
-      }
-    } as Request;
-    const { res, payload } = createMockResponse();
-
-    await handler(req, res, (error?: unknown) => {
-      throw error;
-    });
-
-    expect(payload.statusCode).toBe(200);
-    expect(payload.body).toEqual({
-      success: true,
-      result: {
-        action: 'comment_issue',
-        ok: true
-      }
-    });
   });
 });

@@ -40,10 +40,15 @@ export class RuleBasedIntentParser implements IntentParser {
       return { success: true, intent: createPullRequest };
     }
 
+    const createBranch = this.matchCreateBranch(normalized, original);
+    if (createBranch) {
+      return { success: true, intent: createBranch };
+    }
+
     return {
       success: false,
       errors: [
-        'Unable to parse intent from text. Supported intents: create_issue, comment_issue, assign_issue, create_pull_request.'
+        'Unable to parse intent from text. Supported intents: create_issue, comment_issue, assign_issue, create_pull_request, create_branch.'
       ]
     };
   }
@@ -120,6 +125,24 @@ export class RuleBasedIntentParser implements IntentParser {
       head,
       base,
       title: parsedTitle ?? `Merge ${head} into ${base}`
+    };
+  }
+
+  private matchCreateBranch(normalized: string, original: string): GitHubIntent | null {
+    const pattern =
+      /^(?:create|open)\s+(?:a\s+)?branch\s+([^\s]+)(?:\s+from\s+([^\s]+))?$/i;
+    const match = pattern.exec(original);
+    if (!match) {
+      return null;
+    }
+
+    const branch = cleanQuoted(match[1]);
+    const from = match[2] ? cleanQuoted(match[2]) : undefined;
+
+    return {
+      type: 'create_branch',
+      branch,
+      from
     };
   }
 }

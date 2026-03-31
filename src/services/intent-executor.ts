@@ -7,4 +7,8 @@ export class IntentExecutor {
   execute(intent: GitHubIntent): Promise<Record<string, unknown>> {
     return this.gitHubService.execute(intent);
   }
+
+  deleteIssue(issueNumber: number): Promise<Record<string, unknown>> {
+    return this.gitHubService.deleteIssue(issueNumber);
+  }
 }

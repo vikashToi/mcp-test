@@ -1,27 +1,31 @@
 # GitHub Automation Assistant
 
-Express + TypeScript API that interprets natural language requests and executes GitHub actions via Octokit.
+Express + TypeScript API and MCP server that interpret natural language requests and execute GitHub actions via Octokit, with optional OpenAI intent resolution.
 
 ## Features
 
-- Supports intents:
+- Single HTTP automation endpoint: `POST /api/automate`
+- Hybrid intent resolution:
+  - OpenAI resolver when API key is available
+  - Built-in rule-based resolver fallback (works without OpenAI billing)
+- Supported actions:
   - `create_issue`
   - `comment_issue`
   - `assign_issue`
   - `create_pull_request`
-- Rule-based intent parser with a clean parser interface for later LLM replacement
-- Zod-based request and intent validation
+  - `create_branch`
+  - `delete_issue` (soft delete by closing issue)
+- Zod-based request and action validation
 - Octokit-backed GitHub service layer
-- Structured JSON responses
-- Unit/integration tests with Vitest + Supertest
+- MCP server support over stdio transport
 
 ## Project Structure
 
-- `src/parser`: intent parser interface and rule-based parser
+- `src/routes`: API route (`/automate`)
+- `src/services/openai-intent-resolver.ts`: OpenAI intent resolver
 - `src/services`: GitHub execution layer
-- `src/routes`: API routes (`/parse`, `/execute`, `/interpret-and-execute`)
 - `src/types`: intent interfaces + Zod schemas
-- `src/middleware`: centralized error handling
+- `src/mcp-server.ts`: MCP server entrypoint
 - `tests`: parser and route tests
 
 ## Setup
@@ -43,66 +47,82 @@ cp .env.example .env
 - `GITHUB_TOKEN`
 - `GITHUB_OWNER`
 - `GITHUB_REPO`
+- `OPENAI_API_KEY` (optional)
+- `OPENAI_MODEL` (example: `gpt-4o-mini`)
 
-4. Run dev server:
+4. Run HTTP API:
 
 ```bash
 npm run dev
 ```
 
-## API Endpoints
+## Single HTTP API
 
-### POST `/api/parse`
-Parses natural language into a validated structured intent.
-
-Example:
-
-```bash
-curl -X POST http://localhost:3000/api/parse \
-  -H "Content-Type: application/json" \
-  -d '{"text":"Assign issue 42 to vikash"}'
-```
-
-### POST `/api/execute`
-Executes a structured intent directly.
+### POST `/api/automate`
+Resolves user text to an action, then executes it.
+If OpenAI is configured it is used first; otherwise the built-in rule parser is used.
 
 ```bash
-curl -X POST http://localhost:3000/api/execute \
+curl -X POST http://localhost:3000/api/automate \
   -H "Content-Type: application/json" \
-  -d '{
-    "intent": {
-      "type": "comment_issue",
-      "issueNumber": 18,
-      "comment": "QA has reproduced it"
-    }
-  }'
+  -d '{"text":"create a bug for login is not working"}'
 ```
 
-### POST `/api/interpret-and-execute`
-Parses natural language and executes it in one call.
+Create a branch from `main`:
 
 ```bash
-curl -X POST http://localhost:3000/api/interpret-and-execute \
+curl -X POST http://localhost:3000/api/automate \
   -H "Content-Type: application/json" \
-  -d '{"text":"Open a PR from feature/login-fix to main"}'
+  -d '{"text":"create branch feature/login-fix from main"}'
 ```
 
-## Parser Examples
+## Health Check
 
-- `Create a bug for mobile login failure`
-- `Assign issue 42 to vikash`
-- `Comment on issue 18 that QA has reproduced it`
-- `Open a PR from feature/login-fix to main`
+```bash
+curl http://localhost:3000/health
+```
+
+## MCP Server
+
+Entry point: `src/mcp-server.ts`
+
+Run in watch mode:
+
+```bash
+npm run dev:mcp
+```
+
+Production start:
+
+```bash
+npm run build
+npm run start:mcp
+```
+
+Available MCP tools:
+
+- `create_issue`
+- `comment_issue`
+- `assign_issue`
+- `create_pull_request`
+- `create_branch`
+- `delete_issue`
+- `parse_intent`
+- `interpret_and_execute`
 
 ## Scripts
 
-- `npm run dev` - run in watch mode
+- `npm run dev` - run HTTP API in watch mode
+- `npm run dev:http` - run HTTP API in watch mode
+- `npm run dev:mcp` - run MCP server in watch mode
 - `npm run build` - compile TypeScript
-- `npm run start` - run compiled server
+- `npm run start` - run compiled HTTP API
+- `npm run start:http` - run compiled HTTP API
+- `npm run start:mcp` - run compiled MCP server
 - `npm run test` - run tests
 - `npm run lint` - typecheck
 
 ## Notes
 
 - Do not commit `.env` or tokens.
-- The parser is intentionally modular via the `IntentParser` interface so it can be swapped with an LLM-backed parser later.
+- OpenAI API usage is billed; if unavailable, leave `OPENAI_API_KEY` unset and use the built-in rule-based resolver.

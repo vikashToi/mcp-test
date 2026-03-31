@@ -31,5 +31,13 @@ export const parserExamples = [
       base: 'main',
       title: 'Merge feature/login-fix into main'
     }
+  },
+  {
+    input: 'Create branch feature/login-fix from main',
+    expected: {
+      type: 'create_branch',
+      branch: 'feature/login-fix',
+      from: 'main'
+    }
   }
 ] as const;

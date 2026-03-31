@@ -1,69 +1,36 @@
 import { Router } from 'express';
-import { parseRequestSchema, executeRequestSchema, gitHubIntentSchema } from '../types/schemas.js';
-import type { IntentParser } from '../parser/intent-parser.js';
-import { HttpError } from '../middleware/error-handler.js';
+import { automateRequestSchema } from '../types/schemas.js';
 import { IntentExecutor } from '../services/intent-executor.js';
+import type { IntentResolver } from '../services/openai-intent-resolver.js';
+import { HttpError } from '../middleware/error-handler.js';
 
 interface AutomationRouterDeps {
-  parser: IntentParser;
+  resolver: IntentResolver;
   executor: IntentExecutor;
 }
 
-export const createAutomationRouter = ({ parser, executor }: AutomationRouterDeps): Router => {
+export const createAutomationRouter = ({ resolver, executor }: AutomationRouterDeps): Router => {
   const router = Router();
 
-  router.post('/parse', (req, res, next) => {
+  router.post('/automate', async (req, res, next) => {
     try {
-      const { text } = parseRequestSchema.parse(req.body);
-      const parseResult = parser.parse(text);
+      const { text } = automateRequestSchema.parse(req.body);
+      const action = await resolver.resolve(text);
 
-      if (!parseResult.success) {
-        throw new HttpError(400, 'Unable to parse intent', parseResult.errors);
-      }
-
-      const validatedIntent = gitHubIntentSchema.parse(parseResult.intent);
+      const result =
+        action.type === 'delete_issue'
+          ? await executor.deleteIssue(action.issueNumber)
+          : await executor.execute(action);
 
       return res.json({
         success: true,
-        intent: validatedIntent
-      });
-    } catch (error) {
-      return next(error);
-    }
-  });
-
-  router.post('/execute', async (req, res, next) => {
-    try {
-      const parsed = executeRequestSchema.parse(req.body);
-      const result = await executor.execute(parsed.intent);
-
-      return res.json({
-        success: true,
+        action,
         result
       });
     } catch (error) {
-      return next(error);
-    }
-  });
-
-  router.post('/interpret-and-execute', async (req, res, next) => {
-    try {
-      const { text } = parseRequestSchema.parse(req.body);
-      const parseResult = parser.parse(text);
-
-      if (!parseResult.success || !parseResult.intent) {
-        throw new HttpError(400, 'Unable to parse intent', parseResult.errors);
+      if (error instanceof Error && error.message.startsWith('OpenAI request failed')) {
+        return next(new HttpError(502, error.message));
       }
-
-      const validatedIntent = gitHubIntentSchema.parse(parseResult.intent);
-      const result = await executor.execute(validatedIntent);
-
-      return res.json({
-        success: true,
-        intent: validatedIntent,
-        result
-      });
-    } catch (error) {
       return next(error);
     }
   });

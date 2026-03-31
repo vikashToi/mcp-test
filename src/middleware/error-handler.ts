@@ -28,6 +28,15 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
     });
   }
 
+  if (err instanceof Error) {
+    // eslint-disable-next-line no-console
+    console.error('Unhandled error:', err);
+    return res.status(500).json({
+      success: false,
+      error: process.env.NODE_ENV === 'production' ? 'Internal server error' : err.message
+    });
+  }
+
   return res.status(500).json({
     success: false,
     error: 'Internal server error'

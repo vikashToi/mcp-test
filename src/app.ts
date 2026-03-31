@@ -1,16 +1,28 @@
 import express from 'express';
 import { createAutomationRouter } from './routes/automation-routes.js';
-import { RuleBasedIntentParser } from './parser/intent-parser.js';
 import { IntentExecutor } from './services/intent-executor.js';
 import { OctokitGitHubService } from './services/github-service.js';
 import { errorHandler } from './middleware/error-handler.js';
 import type { AppEnv } from './config/env.js';
+import { OpenAIIntentResolver } from './services/openai-intent-resolver.js';
+import { HybridIntentResolver, RuleBasedIntentResolver } from './services/rule-based-intent-resolver.js';
 
 export const createApp = (env: AppEnv) => {
   const app = express();
   app.use(express.json());
 
-  const parser = new RuleBasedIntentParser();
+  app.get('/health', (_req, res) => {
+    return res.json({ success: true, status: 'ok' });
+  });
+
+  const fallbackResolver = new RuleBasedIntentResolver();
+  const openAiResolver = env.OPENAI_API_KEY
+    ? new OpenAIIntentResolver({
+        apiKey: env.OPENAI_API_KEY,
+        model: env.OPENAI_MODEL
+      })
+    : undefined;
+  const resolver = new HybridIntentResolver(fallbackResolver, openAiResolver);
   const executor = new IntentExecutor(
     new OctokitGitHubService({
       token: env.GITHUB_TOKEN,
@@ -19,7 +31,7 @@ export const createApp = (env: AppEnv) => {
     })
   );
 
-  app.use('/api', createAutomationRouter({ parser, executor }));
+  app.use('/api', createAutomationRouter({ resolver, executor }));
   app.use(errorHandler);
 
   return app;

@@ -9,7 +9,11 @@
     "dev": "tsx watch src/server.ts",
     "start": "node dist/server.js",
     "test:watch": "vitest",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "dev:http": "tsx watch src/server.ts",
+    "start:http": "node dist/server.js",
+    "dev:mcp": "tsx watch src/mcp-server.ts",
+    "start:mcp": "node dist/mcp-server.js"
   },
   "repository": {
     "type": "git",
@@ -27,6 +31,7 @@
     "node": ">=20"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.27.1",
     "@octokit/rest": "^22.0.1",
     "dotenv": "^17.3.1",
     "express": "^5.2.1",

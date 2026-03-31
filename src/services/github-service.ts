@@ -2,6 +2,7 @@ import { Octokit } from '@octokit/rest';
 import type {
   AssignIssueIntent,
   CommentIssueIntent,
+  CreateBranchIntent,
   CreateIssueIntent,
   CreatePullRequestIntent,
   GitHubIntent
@@ -9,6 +10,7 @@ import type {
 
 export interface GitHubService {
   execute(intent: GitHubIntent): Promise<Record<string, unknown>>;
+  deleteIssue(issueNumber: number): Promise<Record<string, unknown>>;
 }
 
 export interface GitHubServiceConfig {
@@ -38,11 +40,30 @@ export class OctokitGitHubService implements GitHubService {
         return this.assignIssue(intent);
       case 'create_pull_request':
         return this.createPullRequest(intent);
+      case 'create_branch':
+        return this.createBranch(intent);
       default: {
         const exhaustiveCheck: never = intent;
         throw new Error(`Unsupported intent ${(exhaustiveCheck as { type: string }).type}`);
       }
     }
+  }
+
+  async deleteIssue(issueNumber: number): Promise<Record<string, unknown>> {
+    const response = await this.octokit.issues.update({
+      owner: this.owner,
+      repo: this.repo,
+      issue_number: issueNumber,
+      state: 'closed'
+    });
+
+    return {
+      action: 'delete_issue',
+      issueNumber: response.data.number,
+      state: response.data.state,
+      url: response.data.html_url,
+      note: 'GitHub REST API does not hard-delete issues; this endpoint closes the issue.'
+    };
   }
 
   private async createIssue(intent: CreateIssueIntent): Promise<Record<string, unknown>> {
@@ -108,6 +129,31 @@ export class OctokitGitHubService implements GitHubService {
       pullNumber: response.data.number,
       url: response.data.html_url,
       title: response.data.title
+    };
+  }
+
+  private async createBranch(intent: CreateBranchIntent): Promise<Record<string, unknown>> {
+    const sourceBranch = intent.from ?? 'main';
+    const sourceRef = await this.octokit.git.getRef({
+      owner: this.owner,
+      repo: this.repo,
+      ref: `heads/${sourceBranch}`
+    });
+
+    const createdRef = await this.octokit.git.createRef({
+      owner: this.owner,
+      repo: this.repo,
+      ref: `refs/heads/${intent.branch}`,
+      sha: sourceRef.data.object.sha
+    });
+
+    return {
+      action: 'create_branch',
+      branch: intent.branch,
+      from: sourceBranch,
+      ref: createdRef.data.ref,
+      sha: createdRef.data.object.sha,
+      url: createdRef.data.url
     };
   }
 }
