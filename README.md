@@ -76,6 +76,23 @@ curl -X POST http://localhost:3000/api/automate \
   -d '{"text":"create branch feature/login-fix from main"}'
 ```
 
+## Automation Web UI
+
+Run HTTP server:
+
+```bash
+npm run dev:http
+```
+
+Open:
+
+```text
+http://localhost:3000/automate-ui
+```
+
+The UI sends requests to:
+- `POST /api/automate`
+
 ## Health Check
 
 ```bash
@@ -110,15 +127,57 @@ Available MCP tools:
 - `parse_intent`
 - `interpret_and_execute`
 
+## MCP Client (CLI)
+
+Entry point: `src/mcp-client.ts`
+
+List tools from this MCP server:
+
+```bash
+npm run dev:mcp-client -- list
+```
+
+Call a tool:
+
+```bash
+npm run dev:mcp-client -- call create_issue '{"title":"Sample issue","body":"Created from MCP client"}'
+```
+
+If needed, override which MCP server command is spawned:
+
+```bash
+MCP_SERVER_COMMAND=node MCP_SERVER_ARGS="dist/mcp-server.js" npm run start:mcp-client -- list
+```
+
+## MCP Client (Web UI)
+
+Run HTTP server:
+
+```bash
+npm run dev:http
+```
+
+Open:
+
+```text
+http://localhost:3000/mcp-client
+```
+
+The UI can:
+- fetch tool list from `GET /api/mcp/tools`
+- call any tool via `POST /api/mcp/call`
+
 ## Scripts
 
 - `npm run dev` - run HTTP API in watch mode
 - `npm run dev:http` - run HTTP API in watch mode
 - `npm run dev:mcp` - run MCP server in watch mode
+- `npm run dev:mcp-client` - run MCP CLI client against the MCP server
 - `npm run build` - compile TypeScript
 - `npm run start` - run compiled HTTP API
 - `npm run start:http` - run compiled HTTP API
 - `npm run start:mcp` - run compiled MCP server
+- `npm run start:mcp-client` - run compiled MCP CLI client
 - `npm run test` - run tests
 - `npm run lint` - typecheck
 

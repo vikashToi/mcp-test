@@ -13,7 +13,9 @@
     "dev:http": "tsx watch src/server.ts",
     "start:http": "node dist/server.js",
     "dev:mcp": "tsx watch src/mcp-server.ts",
-    "start:mcp": "node dist/mcp-server.js"
+    "start:mcp": "node dist/mcp-server.js",
+    "dev:mcp-client": "tsx src/mcp-client.ts",
+    "start:mcp-client": "node dist/mcp-client.js"
   },
   "repository": {
     "type": "git",

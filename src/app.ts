@@ -1,5 +1,7 @@
 import express from 'express';
 import { createAutomationRouter } from './routes/automation-routes.js';
+import { createAutomationUiRouter } from './routes/automation-ui-routes.js';
+import { createMcpClientRouter } from './routes/mcp-client-routes.js';
 import { IntentExecutor } from './services/intent-executor.js';
 import { OctokitGitHubService } from './services/github-service.js';
 import { errorHandler } from './middleware/error-handler.js';
@@ -32,6 +34,8 @@ export const createApp = (env: AppEnv) => {
   );
 
   app.use('/api', createAutomationRouter({ resolver, executor }));
+  app.use(createAutomationUiRouter());
+  app.use(createMcpClientRouter());
   app.use(errorHandler);
 
   return app;
